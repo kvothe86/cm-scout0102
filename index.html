@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CM 01/02 Scout Cloud (Final)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        cm: { bg: '#1a1a1a', sidebar: '#1f2937', header: '#111827', accent: '#eab308' }
+                    },
+                    fontFamily: {
+                        mono: ['"JetBrains Mono"', '"Fira Code"', 'monospace'],
+                        sans: ['"Inter"', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .data-cell { font-variant-numeric: tabular-nums; }
+        .custom-scrollbar::-webkit-scrollbar { height: 10px; width: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 5px; border: 2px solid #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        thead th { position: sticky; top: 0; z-index: 20; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+        th.sortable:hover { background-color: #f8fafc; cursor: pointer; user-select: none; color: #111827; }
+        th.sortable::after { content: ' ↕'; font-size: 0.7em; opacity: 0.4; margin-left: 4px; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden text-gray-800 bg-slate-50">
+
+    <!-- Header -->
+    <header class="bg-gray-900 text-white shadow-lg z-30 border-b border-gray-800 flex-shrink-0 h-16 flex items-center justify-between px-6">
+        <div class="flex items-center gap-4">
+            <div class="bg-yellow-500/10 p-2 rounded-lg border border-yellow-500/20">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-yellow-500" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-lg font-extrabold tracking-tight text-white">CM 01/02 <span class="text-yellow-500 font-normal">Scout Cloud</span></h1>
+                <div id="authStatus" class="text-[10px] text-gray-400 font-mono flex items-center gap-2">
+                    <span class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" id="statusDot"></span>
+                    <span id="statusText">Verbinden...</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <div id="activeFileDisplay" class="hidden md:flex flex-col items-end border-r border-gray-700 pr-4 mr-1">
+                <span id="activeTitle" class="text-sm font-bold text-gray-200"></span>
+                <span id="activeDate" class="text-[10px] text-gray-500 font-mono"></span>
+            </div>
+
+            <div id="viewTabs" class="hidden bg-gray-800 p-1 rounded-lg flex items-center">
+                <button id="tabDashboard" class="px-4 py-1.5 rounded-md text-xs font-bold text-white bg-gray-700 shadow-sm transition-all">Dashboard</button>
+                <button id="tabPlayers" class="px-4 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-white transition-all">Spelerslijst</button>
+            </div>
+
+            <button id="configBtn" class="text-gray-400 hover:text-white transition-colors" title="Settings">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+            </button>
+            <button id="deleteBtn" class="hidden text-red-400 hover:text-red-300 transition-colors" title="Verwijder Save">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="flex flex-1 overflow-hidden relative">
+        
+        <!-- Sidebar -->
+        <aside id="filterSidebar" class="w-72 bg-white border-r border-gray-200 flex flex-col z-20 shadow-sm flex-shrink-0 overflow-y-auto hidden">
+            <div class="p-5 border-b border-gray-100">
+                <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-4">Filters</h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">Zoeken</label>
+                        <input type="text" id="searchInput" placeholder="Naam, club..." class="w-full pl-3 pr-3 py-2 bg-slate-50 border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-yellow-500/20 focus:border-yellow-500">
+                    </div>
+                    <div>
+                        <label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">Positie</label>
+                        <select id="posFilter" class="w-full px-3 py-2 bg-slate-50 border border-gray-200 rounded-lg text-sm outline-none cursor-pointer">
+                            <option value="">Alle Posities</option>
+                            <option value="GK">GK (Doelman)</option>
+                            <option value="D">D (Defender)</option>
+                            <option value="DM">DM (Def. Mid)</option>
+                            <option value="M">M (Midfielder)</option>
+                            <option value="AM">AM (Att. Mid)</option>
+                            <option value="S">S/F (Striker)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">Status</label>
+                        <select id="transferFilter" class="w-full px-3 py-2 bg-slate-50 border border-gray-200 rounded-lg text-sm outline-none cursor-pointer">
+                            <option value="">Iedereen</option>
+                            <option value="Listed">Transfer Listed</option>
+                            <option value="Loan">Loan Listed</option>
+                            <option value="Free">Free / Expired</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">Leeftijd</label>
+                        <select id="ageFilter" class="w-full px-3 py-2 bg-slate-50 border border-gray-200 rounded-lg text-sm outline-none cursor-pointer">
+                            <option value="">Alle Leeftijden</option>
+                            <option value="<21">Jong (<21)</option>
+                            <option value="21-28">Prime (21-28)</option>
+                            <option value=">28">Ervaren (>28)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[10px] uppercase font-bold text-gray-500 mb-1">Waarde (Min/Max)</label>
+                        <div class="flex gap-2">
+                            <input type="number" id="valueMin" placeholder="Min" class="w-1/2 px-2 py-2 bg-slate-50 border border-gray-200 rounded-lg text-sm outline-none">
+                            <input type="number" id="valueMax" placeholder="Max" class="w-1/2 px-2 py-2 bg-slate-50 border border-gray-200 rounded-lg text-sm outline-none">
+                        </div>
+                    </div>
+                    <div class="pt-4 border-t border-gray-100 flex justify-between items-center">
+                        <label class="text-[10px] uppercase font-bold text-gray-500">Inflatie (x)</label>
+                        <input type="number" id="inflationInput" value="2.5" step="0.1" class="w-16 px-2 py-1 bg-yellow-50 border border-yellow-200 rounded-lg text-sm font-bold text-yellow-700 text-center outline-none">
+                    </div>
+                </div>
+
+                <div class="mt-6 pt-4 border-t border-gray-100">
+                    <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-3">Kolommen</h2>
+                    <div class="space-y-2">
+                        <label class="flex items-center gap-3 p-2 hover:bg-slate-50 rounded-lg cursor-pointer"><input type="checkbox" id="colPhysical" class="rounded text-yellow-500"><span class="text-sm text-gray-600">Fysiek</span></label>
+                        <label class="flex items-center gap-3 p-2 hover:bg-slate-50 rounded-lg cursor-pointer"><input type="checkbox" id="colMental" class="rounded text-yellow-500"><span class="text-sm text-gray-600">Mentaal</span></label>
+                        <label class="flex items-center gap-3 p-2 hover:bg-slate-50 rounded-lg cursor-pointer"><input type="checkbox" id="colAttacking" class="rounded text-yellow-500"><span class="text-sm text-gray-600">Aanvallend</span></label>
+                        <label class="flex items-center gap-3 p-2 hover:bg-slate-50 rounded-lg cursor-pointer"><input type="checkbox" id="colDefensive" class="rounded text-yellow-500"><span class="text-sm text-gray-600">Defensief</span></label>
+                        <label class="flex items-center gap-3 p-2 hover:bg-slate-50 rounded-lg cursor-pointer"><input type="checkbox" id="colContract" class="rounded text-yellow-500"><span class="text-sm text-gray-600">Contract</span></label>
+                    </div>
+                </div>
+
+                <div class="mt-6 pt-4 border-t border-gray-100">
+                    <button id="resetFiltersBtn" class="w-full py-2 bg-gray-100 text-gray-600 rounded-lg text-xs font-bold hover:bg-gray-200 transition-colors">Reset Alles</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main View -->
+        <main class="flex-1 flex flex-col bg-slate-50 relative overflow-hidden w-full">
+            
+            <div id="loadingSpinner" class="hidden absolute top-4 right-4 z-50"><svg class="animate-spin h-5 w-5 text-yellow-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></div>
+
+            <!-- Empty State -->
+            <div id="fileSelectOverlay" class="absolute inset-0 z-10 bg-white flex flex-col items-center justify-center p-6">
+                <div class="w-full max-w-md bg-white p-8 rounded-2xl shadow-xl border border-gray-100 flex flex-col items-center">
+                    <div class="bg-yellow-50 p-4 rounded-full mb-6 border border-yellow-100"><svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" /></svg></div>
+                    <h2 class="text-xl font-bold text-gray-900 mb-2">Kies een Savegame</h2>
+                    <p class="text-sm text-gray-500 text-center mb-6">Selecteer een bestand uit de lijst om te beginnen.</p>
+                    <div id="fileListContainer" class="w-full space-y-2 max-h-60 overflow-y-auto custom-scrollbar p-1"><div class="text-center text-xs text-gray-400 italic py-4">Laden...</div></div>
+                </div>
+            </div>
+
+            <!-- Dashboard -->
+            <div id="dashboardView" class="hidden h-full overflow-y-auto p-8 scroll-smooth">
+                <div class="flex justify-between items-center mb-8">
+                    <h3 class="text-2xl font-black text-gray-900 tracking-tight">Scouting Rapport</h3>
+                    <select id="dashPosSelect" class="bg-white border border-gray-200 text-sm font-medium rounded-lg px-4 py-2 outline-none cursor-pointer shadow-sm hover:border-gray-300"><option value="">Alle Posities</option><option value="GK">GK</option><option value="D">D</option><option value="M">M</option><option value="S">S</option></select>
+                </div>
+                <div id="dashContent" class="space-y-8 pb-10"></div>
+            </div>
+
+            <!-- Table -->
+            <div id="tableContainer" class="hidden h-full flex flex-col">
+                <div class="flex-1 overflow-auto custom-scrollbar p-6">
+                    <div id="tableWrapper" class="bg-white shadow-sm border border-gray-200 rounded-xl overflow-hidden min-w-max"></div>
+                </div>
+                <div id="tableFooter" class="bg-white border-t border-gray-200 px-6 py-2 text-xs text-gray-500 flex justify-between"><span id="rowCount">0 spelers</span><span class="italic">Tip: Klik op een speler voor details</span></div>
+            </div>
+        </main>
+
+        <!-- Player Modal -->
+        <div id="playerModal" class="absolute inset-0 bg-gray-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden relative animate-fade-in border border-gray-100">
+                <div class="bg-gray-50 border-b border-gray-200 px-8 py-6 flex justify-between items-start shrink-0">
+                    <div class="flex items-center gap-6">
+                        <div class="bg-gradient-to-br from-gray-800 to-gray-900 text-white w-16 h-16 rounded-2xl flex items-center justify-center shadow-lg border border-gray-700 font-black text-2xl text-yellow-500"><span id="pmPosBig">ST</span></div>
+                        <div>
+                            <h2 id="pmName" class="text-3xl font-black text-gray-900 tracking-tight leading-none mb-1">Spelernaam</h2>
+                            <div class="flex items-center gap-3 text-sm font-medium text-gray-500"><span class="bg-white border border-gray-200 px-2 py-0.5 rounded text-gray-700 text-xs font-bold shadow-sm" id="pmNation">NED</span><span>•</span><span id="pmAge">21</span> jaar<span>•</span><span id="pmClub" class="text-blue-600 font-semibold">Clubnaam</span></div>
+                        </div>
+                    </div>
+                    <button id="closePlayerModalBtn" class="text-gray-400 hover:text-gray-900 bg-white hover:bg-gray-100 p-2.5 rounded-full transition-all border border-gray-200 shadow-sm"><svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg></button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-8 bg-white">
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 h-full">
+                        <div class="lg:col-span-4 flex flex-col gap-6">
+                            <div class="bg-gray-50 rounded-2xl p-6 border border-gray-100 space-y-4 shadow-sm">
+                                <div class="flex justify-between items-center"><span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Waarde</span><span id="pmValue" class="font-mono font-bold text-gray-900 text-lg"></span></div>
+                                <div class="flex justify-between items-center"><span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Salaris (p/j)</span><span id="pmWage" class="font-mono text-gray-700"></span></div>
+                                <div class="w-full h-px bg-gray-200"></div>
+                                <div class="flex justify-between items-center"><span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Type</span><span id="pmContract" class="font-medium text-gray-700"></span></div>
+                                <div class="flex justify-between items-center"><span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Transfer</span><span id="pmTransfer" class="font-medium text-blue-600"></span></div>
+                                <div class="flex justify-between items-center"><span class="text-xs font-bold text-gray-400 uppercase tracking-wider">Status</span><span id="pmStatus" class="font-medium text-gray-700 text-xs text-right max-w-[150px]"></span></div>
+                            </div>
+                            <div class="grid grid-cols-3 gap-3">
+                                <div class="bg-blue-50 p-4 rounded-xl border border-blue-100 text-center flex flex-col justify-center"><div class="text-[10px] text-blue-400 font-black uppercase mb-1">CA</div><div id="pmCA" class="text-2xl font-black text-blue-600 font-mono"></div></div>
+                                <div class="bg-purple-50 p-4 rounded-xl border border-purple-100 text-center flex flex-col justify-center"><div class="text-[10px] text-purple-400 font-black uppercase mb-1">PA</div><div id="pmPA" class="text-2xl font-black text-purple-600 font-mono"></div></div>
+                                <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100 text-center flex flex-col justify-center"><div class="text-[10px] text-emerald-400 font-black uppercase mb-1">SCOUT</div><div id="pmRating" class="text-2xl font-black text-emerald-600 font-mono"></div></div>
+                            </div>
+                            <div class="bg-white rounded-2xl border border-gray-100 p-4 flex-1 min-h-[250px] relative shadow-sm flex items-center justify-center"><canvas id="playerRadarChart"></canvas></div>
+                        </div>
+                        <div class="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-10">
+                            <div><h4 class="text-xs font-black uppercase text-orange-500 mb-4 tracking-widest border-b-2 border-orange-100 pb-2">Fysiek</h4><div id="statsPhysical" class="space-y-1.5"></div></div>
+                            <div><h4 class="text-xs font-black uppercase text-blue-500 mb-4 tracking-widest border-b-2 border-blue-100 pb-2">Aanvallend / Technisch</h4><div id="statsAttacking" class="space-y-1.5"></div></div>
+                            <div><h4 class="text-xs font-black uppercase text-red-500 mb-4 tracking-widest border-b-2 border-red-100 pb-2">Defensief</h4><div id="statsDefensive" class="space-y-1.5"></div></div>
+                            <div><h4 class="text-xs font-black uppercase text-purple-500 mb-4 tracking-widest border-b-2 border-purple-100 pb-2">Mentaal</h4><div id="statsMental" class="space-y-1.5"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Config Modal -->
+        <div id="configModal" class="absolute inset-0 bg-gray-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center">
+            <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 border border-gray-100">
+                <div class="flex justify-between items-start mb-6"><h2 class="text-xl font-bold text-gray-800">Instellingen</h2><button id="closeConfigBtn" class="text-gray-400 hover:text-gray-600">✕</button></div>
+                <textarea id="customConfigInput" rows="6" class="w-full font-mono text-xs p-4 border border-gray-200 rounded-lg bg-slate-50 outline-none resize-none mb-4"></textarea>
+                <div class="flex justify-between"><button id="useDemoBtn" class="text-xs text-gray-500 underline">Reset</button><button id="saveConfigBtn" class="bg-gray-900 text-white px-6 py-2 rounded-lg font-bold text-sm">Opslaan</button></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN LOGIC -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+        import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+        import { getFirestore, collection, doc, deleteDoc, onSnapshot, getDoc, orderBy, query } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+        // SAFETY HELPERS
+        const safeHide = (id) => { const el = document.getElementById(id); if(el) el.classList.add('hidden'); };
+        const safeShow = (id) => { const el = document.getElementById(id); if(el) el.classList.remove('hidden'); };
+        const safeText = (id, txt) => { const e = document.getElementById(id); if(e) e.innerText = txt; };
+
+        const colGroups = {
+            core: ['Name', 'Position', 'Age', 'Nation', 'Club', 'Value', 'Scout Rating', 'Ability', 'Pot Ability'],
+            contract: ['Wage', 'Squad Status', 'Contract', 'Transfer Status'],
+            physical: ['Pace', 'Acceleration', 'Stamina', 'Strength', 'Balance', 'Agility', 'Jumping', 'Nat Fitness'],
+            attacking: ['Off The Ball', 'Finishing', 'Heading', 'Creativity', 'Passing', 'Crossing', 'Dribbling', 'Long Shots', 'Technique', 'Flair', 'Penalties', 'Set Pieces', 'Corners'],
+            defensive: ['Positioning', 'Tackling', 'Marking', 'Anticipation', 'Decisions', 'Bravery'],
+            mental: ['Aggression', 'Determination', 'Consistency', 'Work Rate', 'Teamwork', 'Influence', 'Leadership']
+        };
+
+        const tableViewGroups = {
+            physical: colGroups.physical,
+            mental: [...colGroups.mental, 'Anticipation', 'Decisions', 'Bravery', 'Creativity', 'Flair', 'Off The Ball', 'Positioning'], 
+            technical: [...colGroups.attacking, ...colGroups.defensive].filter(x => !['Off The Ball', 'Creativity', 'Flair', 'Positioning', 'Anticipation', 'Decisions', 'Bravery', 'Free Kicks'].includes(x))
+        };
+
+        // EXCLUDE FREE KICKS FROM EVERYTHING
+        const attributes = new Set([...colGroups.physical, ...colGroups.attacking, ...colGroups.defensive, ...colGroups.mental].filter(x => x !== 'Free Kicks'));
+
+        class CMParser {
+            constructor() { this.files = []; }
+            parseCSV(content) {
+                const lines = content.split(/\r?\n/).filter(l => l.trim() !== '');
+                if (lines.length === 0) return null;
+                const headers = lines[0].split(';').map(h => h.trim());
+                const rows = [];
+                for(let i=1; i<lines.length; i++) {
+                    const cols = lines[i].split(';');
+                    if(cols.length === headers.length) {
+                        let rowObj = {}; headers.forEach((h, idx) => { rowObj[h] = cols[idx].trim(); }); rows.push(rowObj);
+                    }
+                }
+                return { type: 'scout', sections: { 'Players': { type: 'table', headers, rows, isScout: true } } };
+            }
+        }
+
+        const Analyzer = {
+            data: [], activeFileId: null, activeSection: 'Dashboard', 
+            filters: { search: '', pos: '', age: '', nation: '', valueMin: '', valueMax: '', transferStatus: '' }, 
+            visibleCols: { physical: false, mental: false, attacking: false, defensive: false, contract: false },
+            inflation: 2.5, 
+            sortState: { key: 'Scout Rating', direction: 'desc' },
+            radarChart: null,
+            
+            parseMoney(val) { 
+                if(!val) return 0; if (!isNaN(val)) return parseFloat(val);
+                let v = val.replace(/E|£|\$|€/g,'').trim();
+                if(v.includes('M')) return parseFloat(v.replace('M','')) * 1000000; 
+                if(v.includes('K') || v.includes('k')) return parseFloat(v.replace(/K|k/,'')) * 1000; 
+                return parseFloat(v.replace(/\./g, '')) || 0; 
+            },
+            getInflatedValue(valStr) { return this.parseMoney(valStr) * this.inflation; },
+            formatMoneyTable(valStr) { const num = this.getInflatedValue(valStr); return num === 0 ? 'Gratis' : '€ ' + num.toLocaleString('nl-NL'); },
+            formatWage(valStr) {
+                const weekly = this.parseMoney(valStr); if (weekly === 0) return '-';
+                const yearly = weekly * 52 * this.inflation;
+                if (yearly >= 1000000) return '€ ' + (yearly / 1000000).toFixed(1) + 'M p/j';
+                if (yearly >= 1000) return '€ ' + (yearly / 1000).toFixed(0) + 'k p/j';
+                return '€ ' + yearly.toLocaleString('nl-NL') + ' p/j';
+            },
+            
+            renderSidebar() {
+                const list = document.getElementById('fileListContainer'); 
+                if(!list) return;
+                list.innerHTML = '';
+                
+                if (this.data.length > 0) {
+                    this.data.forEach(f => {
+                        const div = document.createElement('div');
+                        const active = this.activeFileId === f.id;
+                        div.className = `p-3 rounded-lg cursor-pointer transition-all border ${active ? 'bg-blue-50 border-blue-200 shadow-sm' : 'hover:bg-gray-50 border-transparent text-gray-500'}`;
+                        div.onclick = () => this.selectFile(f.id); // Correct reference
+                        div.innerHTML = `<div class="flex items-center gap-3"><div class="bg-blue-100 text-blue-600 w-8 h-8 rounded-md flex items-center justify-center font-bold text-xs">CM</div><div class="flex-1 min-w-0"><p class="text-sm font-bold truncate text-gray-900">${f.title}</p><p class="text-[10px] text-gray-400">${f.date}</p></div></div>`;
+                        list.appendChild(div);
+                    });
+                } else {
+                    list.innerHTML = '<div class="p-4 text-center text-gray-400 text-xs italic">Geen bestanden gevonden</div>';
+                }
+            },
+
+            async selectFile(id) {
+                this.activeFileId = id; let fileMeta = this.data.find(f => f.id === id); if (!fileMeta) return;
+                
+                if (!fileMeta.sections) {
+                    safeShow('loadingSpinner');
+                    try {
+                        let text = "";
+                        if (fileMeta.chunkIds && fileMeta.chunkIds.length > 0) {
+                            const promises = fileMeta.chunkIds.map(cid => getDoc(doc(App.db, 'artifacts', App.appId, 'public', 'data', 'cm_save_chunks', cid)));
+                            const snapshots = await Promise.all(promises);
+                            const chunks = snapshots.map(s => s.data()).filter(d => d).sort((a,b) => a.index - b.index);
+                            text = chunks.map(c => c.data).join('');
+                        } else { throw new Error("Geen chunks"); }
+                        
+                        try { const json = JSON.parse(text); if(json.sections) fileMeta = {...fileMeta, sections: json.sections}; else throw 1; } 
+                        catch(e) { const p = new CMParser(); const parsed = p.parseCSV(text); fileMeta = {...fileMeta, ...parsed}; }
+                        this.data[this.data.findIndex(f=>f.id===id)] = fileMeta; 
+                    } catch(e) { alert("Laadfout: " + e.message); }
+                    safeHide('loadingSpinner');
+                }
+
+                safeHide('welcomeMessage');
+                safeHide('fileSelectOverlay');
+                safeShow('viewTabs');
+                safeText('activeTitle', fileMeta.title);
+                safeText('activeDate', fileMeta.date);
+                safeShow('deleteBtn');
+                safeShow('filterSidebar');
+                
+                this.switchTab('Dashboard');
+            },
+
+            generateDashboard(file, positionFilter = null) {
+                const container = document.getElementById('dashContent'); 
+                if(!container) return;
+                container.innerHTML = '';
+                
+                try { 
+                    let players = file.sections['Players'].rows;
+                    if (positionFilter) { players = players.filter(p => (p.Position || '').includes(positionFilter)); }
+                    
+                    const sortByRating = (list) => list.sort((a,b) => parseFloat(b['Scout Rating']||0) - parseFloat(a['Scout Rating']||0));
+                    const getAttr = (p, attr) => parseInt(p[attr]) || 0;
+
+                    let wonderkids = sortByRating(players.filter(p => parseInt(p.Age) <= 20 && parseInt(p['Pot Ability']) > 150)).slice(0, 5);
+                    let topScouted = sortByRating([...players]).slice(0, 5);
+                    let bargains = sortByRating(players.filter(p => this.getInflatedValue(p.Value) < 1000000 && parseInt(p['Pot Ability']) > 140)).slice(0, 5);
+                    let freeTransfers = sortByRating(players.filter(p => !p.Club || p.Club === '' || this.getInflatedValue(p.Value) === 0)).slice(0, 5);
+                    // Deadball: Set Pieces + Corners only (No Free Kicks)
+                    let deadball = players.filter(p => (getAttr(p, 'Set Pieces') + getAttr(p, 'Corners')) > 30)
+                        .sort((a,b) => (getAttr(b, 'Set Pieces') + getAttr(b, 'Corners')) - (getAttr(a, 'Set Pieces') + getAttr(a, 'Corners')))
+                        .slice(0, 5);
+
+                    const createCard = (title, list, color, icon, statFn) => {
+                        return `<div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-all"><div class="bg-gray-50/50 px-4 py-3 border-b border-gray-100 flex justify-between items-center border-l-4 ${color}"><h4 class="text-xs font-bold uppercase text-gray-600">${title}</h4><span class="text-lg grayscale opacity-50">${icon}</span></div><div class="p-2 divide-y divide-gray-50">${list.map(p => {
+                            const extra = statFn ? statFn(p) : `<span class="font-bold text-emerald-600 font-mono">${p['Scout Rating']}</span>`;
+                            return `<div class="flex justify-between items-center p-2 hover:bg-gray-50 rounded cursor-pointer transition-colors" onclick='Analyzer.openPlayerModal(${JSON.stringify(p).replace(/'/g, "&#39;")})'><div class="min-w-0 flex-1 mr-2"><div class="font-bold text-sm text-gray-800 truncate">${p.Name}</div><div class="text-[10px] text-gray-400">${p.Age}j • ${p.Position} • ${this.formatMoneyTable(p.Value)}</div></div><div class="text-right">${extra}</div></div>`;
+                        }).join('') || '<div class="text-xs text-gray-400 p-2 italic text-center">Geen spelers</div>'}</div></div>`;
+                    };
+
+                    const grid = document.createElement('div'); grid.className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6";
+                    grid.innerHTML += createCard("Top Wonderkids", wonderkids, "border-purple-500", "⭐");
+                    grid.innerHTML += createCard("Hoogste Rating", topScouted, "border-green-500", "🔥");
+                    grid.innerHTML += createCard("Koopjes (<1M)", bargains, "border-blue-500", "💎");
+                    grid.innerHTML += createCard("Gratis / Clubloos", freeTransfers, "border-yellow-500", "🆓");
+                    grid.innerHTML += createCard("Dode Spelmomenten", deadball, "border-teal-500", "🎯", p => `<span class="font-mono text-gray-700 font-bold">${getAttr(p,'Set Pieces')+getAttr(p,'Corners')}</span>`);
+                    
+                    container.appendChild(grid);
+
+                    setTimeout(() => {
+                        const chartRow = document.createElement('div'); chartRow.className = 'grid grid-cols-1 md:grid-cols-2 gap-6 mt-8 pt-8 border-t border-gray-200';
+                        chartRow.innerHTML = `<div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 relative"><h3 class="text-xs font-bold uppercase text-gray-400 mb-4">Positie Verdeling</h3><div class="h-64"><canvas id="posChart"></canvas></div></div><div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 relative"><h3 class="text-xs font-bold uppercase text-gray-400 mb-4">Top Nationaliteiten</h3><div class="h-64"><canvas id="nationChart"></canvas></div></div>`;
+                        container.appendChild(chartRow);
+                        
+                        const posCounts = { 'GK': 0, 'D': 0, 'DM': 0, 'M': 0, 'AM': 0, 'S': 0 };
+                        const natCounts = {};
+                        players.forEach(p => { 
+                            const pos = p.Position || ''; 
+                            if(pos.includes('GK')) posCounts['GK']++; else if(pos.includes('SW')) posCounts['D']++; else if(pos.includes('DM')) posCounts['DM']++; else if(pos.includes('D')) posCounts['D']++; else if(pos.includes('AM')) posCounts['AM']++; else if(pos.includes('M')) posCounts['M']++; else if(pos.includes('S') || pos.includes('F')) posCounts['S']++; 
+                            const nat = p.Nation || 'Unknown'; natCounts[nat] = (natCounts[nat] || 0) + 1;
+                        });
+                        
+                        new Chart(document.getElementById('posChart'), { type: 'doughnut', data: { labels: Object.keys(posCounts), datasets: [{ data: Object.values(posCounts), backgroundColor: ['#fbbf24', '#34d399', '#60a5fa', '#818cf8', '#a78bfa', '#f87171'] }] }, options: { maintainAspectRatio: false, plugins: { legend: { position: 'right' } } } });
+                        const topNats = Object.entries(natCounts).sort((a,b) => b[1] - a[1]).slice(0, 10);
+                        new Chart(document.getElementById('nationChart'), { type: 'bar', data: { labels: topNats.map(n => n[0]), datasets: [{ label: 'Aantal', data: topNats.map(n => n[1]), backgroundColor: '#3b82f6', borderRadius: 4 }] }, options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { grid: { borderDash: [2, 2] } }, x: { grid: { display: false } } } } });
+                    }, 100);
+
+                } catch (e) { console.error(e); container.innerHTML = "Geen data voor dashboard."; }
+            },
+            
+            renderTable(sectionData, applyFilter = false) {
+                const container = document.getElementById('tableWrapper'); 
+                if(!container) return;
+                container.innerHTML = '';
+                
+                let rowsToRender = [...sectionData.rows];
+                if (applyFilter) rowsToRender = this.filterRows(rowsToRender);
+                if (this.sortState.key) this.handleSort(this.sortState.key, rowsToRender);
+
+                safeText('rowCount', `${rowsToRender.length} spelers gevonden`);
+
+                let activeHeaders = [...colGroups.core];
+                if(this.visibleCols.contract) activeHeaders.push(...colGroups.contract);
+                if(this.visibleCols.physical) activeHeaders.push(...tableViewGroups.physical);
+                if(this.visibleCols.mental) activeHeaders.push(...tableViewGroups.mental);
+                if(this.visibleCols.attacking) activeHeaders.push(...tableViewGroups.technical); 
+                if(this.visibleCols.defensive) activeHeaders.push(...colGroups.defensive);
+
+                const table = document.createElement('table'); table.className = 'w-full text-sm text-left border-collapse';
+                const thead = document.createElement('thead'); thead.className = 'bg-slate-50 text-gray-500 font-semibold border-b border-gray-200';
+                const trH = document.createElement('tr');
+                
+                activeHeaders.forEach(h => { 
+                    const th = document.createElement('th'); 
+                    th.className = "px-4 py-3 whitespace-nowrap bg-slate-50 sortable border-r border-transparent hover:border-gray-200 transition-colors text-xs uppercase tracking-wide"; 
+                    th.innerText = h + (this.sortState.key === h ? (this.sortState.direction === 'asc' ? ' ↑' : ' ↓') : ''); 
+                    th.onclick = () => { this.sortState.key = h; this.renderTable(sectionData, applyFilter); }; 
+                    trH.appendChild(th); 
+                }); 
+                thead.appendChild(trH); table.appendChild(thead);
+                
+                const tbody = document.createElement('tbody'); tbody.className = "divide-y divide-gray-100 bg-white";
+                const displayRows = rowsToRender.slice(0, 250); 
+                displayRows.forEach((row, i) => { 
+                    const tr = document.createElement('tr'); 
+                    tr.className = `hover:bg-blue-50/50 transition-colors cursor-pointer group`;
+                    tr.onclick = () => Analyzer.openPlayerModal(row);
+                    
+                    activeHeaders.forEach(h => { 
+                        const td = document.createElement('td'); td.className = "px-4 py-2.5 whitespace-nowrap text-gray-700 data-cell border-r border-transparent group-hover:border-blue-100"; 
+                        let val = row[h] || '-';
+                        if (h === 'Squad Status') val = row['Squad Status'] || row['Squd Status'] || '-';
+                        if (h === 'Contract') val = row['Contract'] || row['Contract Type'] || '-';
+                        if (h === 'Value') { val = this.formatMoneyTable(val); td.classList.add('font-mono', 'text-blue-700', 'font-medium'); td.innerText = val; return tr.appendChild(td); }
+                        if (h === 'Wage') { val = this.formatWage(val); td.classList.add('font-mono', 'text-gray-500', 'text-xs'); td.innerText = val; return tr.appendChild(td); }
+                        if (h === 'Scout Rating') { const rate = parseFloat(val.split('%')[0].replace(',','.')); const color = rate > 75 ? 'bg-emerald-100 text-emerald-800' : (rate < 50 ? 'text-red-400' : 'text-gray-600'); td.innerHTML = `<span class="px-2 py-0.5 rounded ${color} font-bold text-xs">${val}</span>`; return tr.appendChild(td); }
+                        if (h === 'Ability' || h === 'Pot Ability') { const num = parseFloat(val); if (num >= 150) td.classList.add('font-black', 'text-purple-600'); else if (num >= 130) td.classList.add('font-bold', 'text-blue-600'); }
+                        if (attributes.has(h)) { const num = parseInt(val); td.classList.add('text-center'); if (num >= 16) { td.classList.add('bg-green-50', 'text-green-700', 'font-bold'); } else if (num <= 5 && num > 0) { td.classList.add('text-red-300'); } else { td.classList.add('text-gray-400'); } }
+                        if (h === 'Name') td.className += " font-bold text-gray-900";
+                        td.innerText = val; tr.appendChild(td); 
+                    }); 
+                    tbody.appendChild(tr); 
+                });
+                table.appendChild(tbody); container.appendChild(table);
+            },
+            
+            openPlayerModal(player) {
+                const modal = document.getElementById('playerModal');
+                if(!modal) return;
+                safeText('pmName', player.Name || '-');
+                safeText('pmPosBig', player.Position ? player.Position.split(' ')[0] : 'UNK');
+                safeText('pmAge', player.Age || '-');
+                safeText('pmNation', player.Nation || '-');
+                safeText('pmClub', player.Club || 'Geen Club');
+                safeText('pmValue', this.formatMoneyTable(player.Value));
+                safeText('pmWage', this.formatWage(player.Wage));
+                
+                const status = player['Squad Status'] || player['Squd Status'] || '-';
+                safeText('pmStatus', status);
+                safeText('pmContract', player['Contract'] || player['Contract Type'] || '-');
+                safeText('pmTransfer', player['Transfer Status'] || 'Niet gelist');
+                
+                safeText('pmCA', player.Ability || '-');
+                safeText('pmPA', player['Pot Ability'] || '-');
+                safeText('pmRating', player['Scout Rating'] || '-');
+
+                const renderStatsGrid = (containerId, keys) => {
+                    const el = document.getElementById(containerId); 
+                    if(!el) return;
+                    el.innerHTML = '';
+                    keys.forEach(key => {
+                        const val = parseInt(player[key]) || 0;
+                        let colorClass = 'text-gray-300';
+                        if (val >= 16) colorClass = 'text-emerald-600 font-black'; else if (val >= 11) colorClass = 'text-blue-600 font-bold'; else if (val > 0 && val <= 5) colorClass = 'text-red-300';
+                        const displayKey = key.replace('Acceleration', 'Accel').replace('Positioning', 'Pos').replace('Determination', 'Det').replace('Creativity', 'Crea');
+                        el.innerHTML += `<div class="flex justify-between items-center text-xs border-b border-dashed border-gray-100 py-1"><span class="text-gray-500 uppercase tracking-tight">${displayKey}</span><span class="font-mono text-sm ${colorClass}">${val}</span></div>`;
+                    });
+                };
+
+                renderStatsGrid('statsPhysical', colGroups.physical);
+                renderStatsGrid('statsAttacking', colGroups.attacking);
+                renderStatsGrid('statsDefensive', colGroups.defensive);
+                renderStatsGrid('statsMental', colGroups.mental);
+
+                const getAvg = (keys) => { let sum=0,c=0; keys.forEach(k=>{if(player[k]){sum+=parseInt(player[k]);c++}}); return c?(sum/c).toFixed(1):0; };
+                const radarData = [ getAvg(colGroups.physical), getAvg(colGroups.mental), getAvg(colGroups.attacking), getAvg(colGroups.defensive) ];
+                if (this.radarChart) this.radarChart.destroy();
+                const ctx = document.getElementById('playerRadarChart').getContext('2d');
+                this.radarChart = new Chart(ctx, { type: 'radar', data: { labels: ['Fysiek', 'Mentaal', 'Aanval', 'Verdediging'], datasets: [{ label: player.Name, data: radarData, backgroundColor: 'rgba(16, 185, 129, 0.2)', borderColor: '#10b981', borderWidth: 2 }] }, options: { scales: { r: { min: 0, max: 20, ticks: { display: false } } }, plugins: { legend: { display: false } }, maintainAspectRatio: false } });
+                safeShow('playerModal');
+            },
+            
+            closePlayerModal() { safeHide('playerModal'); },
+
+            filterRows(rows) { 
+                return rows.filter(row => { 
+                    if (!row || !row.Name) return false; 
+                    if (this.filters.search && !JSON.stringify(row).toLowerCase().includes(this.filters.search)) return false; 
+                    
+                    if (this.filters.pos) {
+                        const pPos = (row.Position || '').toUpperCase();
+                        const filter = this.filters.pos;
+                        let match = false;
+                        if (filter === 'GK') match = /\bGK\b/.test(pPos);
+                        else if (filter === 'D') match = /\b(D|SW)\b/.test(pPos); // D or SW
+                        else if (filter === 'DM') match = /\bDM\b/.test(pPos);
+                        else if (filter === 'M') match = /\bM\b/.test(pPos);
+                        else if (filter === 'AM') match = /\bAM\b/.test(pPos);
+                        else if (filter === 'S') match = /\b(S|F|ST|SC|FC)\b/.test(pPos); 
+                        else match = true; // 'Alles'
+                        
+                        if (!match && filter !== '') return false;
+                    }
+                    
+                    if (this.filters.transferStatus) {
+                        const tStatus = (row['Transfer Status'] || row['Transfer'] || '').toLowerCase();
+                        const filter = this.filters.transferStatus;
+                        if (filter === 'Listed' && !tStatus.includes('transfer listed')) return false;
+                        if (filter === 'Loan' && !tStatus.includes('loan')) return false;
+                        if (filter === 'Free') { 
+                            const contract = (row['Contract'] || row['Contract Type'] || '').toLowerCase();
+                            const isExpired = contract.includes('expired') || contract.includes('rolling');
+                            const isFreeAgent = (!row.Club || row.Club === '') || this.getInflatedValue(row.Value) === 0;
+                            if (!isExpired && !isFreeAgent) return false;
+                        }
+                    }
+
+                    if (this.filters.valueMin && this.getInflatedValue(row.Value) < parseFloat(this.filters.valueMin)) return false;
+                    if (this.filters.valueMax && this.getInflatedValue(row.Value) > parseFloat(this.filters.valueMax)) return false;
+                    if (this.filters.age) {
+                        const age = parseInt(row.Age); 
+                        if (this.filters.age === '<21' && age >= 21) return false; if (this.filters.age === '21-28' && (age < 21 || age > 28)) return false; if (this.filters.age === '>28' && age <= 28) return false;
+                    }
+                    return true; 
+                }); 
+            },
+            handleSort(key, rows) {
+                rows.sort((a, b) => { 
+                    let valA = a[key]||'', valB = b[key]||'';
+                    if(key==='Squad Status') { valA=a['Squad Status']||a['Squd Status']||''; valB=b['Squad Status']||b['Squd Status']||''; }
+                    let numA = parseFloat(valA), numB = parseFloat(valB); 
+                    if(key === 'Value') { numA = this.getInflatedValue(valA); numB = this.getInflatedValue(valB); } 
+                    if(key === 'Wage') { numA = this.parseMoney(valA); numB = this.parseMoney(valB); }
+                    if(key === 'Scout Rating') { numA = parseFloat(valA); numB = parseFloat(valB); }
+                    if (!isNaN(numA) && !isNaN(numB)) return this.sortState.direction === 'asc' ? numA - numB : numB - numA; 
+                    return this.sortState.direction === 'asc' ? (valA>valB?1:-1) : (valA<valB?1:-1); 
+                });
+            },
+            applyFilters() { 
+                this.filters.search = document.getElementById('searchInput').value.toLowerCase(); 
+                this.filters.pos = document.getElementById('posFilter').value; 
+                this.filters.age = document.getElementById('ageFilter').value;
+                this.filters.valueMin = document.getElementById('valueMin').value; 
+                this.filters.valueMax = document.getElementById('valueMax').value;
+                this.filters.transferStatus = document.getElementById('transferFilter').value;
+                this.visibleCols.physical = document.getElementById('colPhysical').checked;
+                this.visibleCols.mental = document.getElementById('colMental').checked;
+                this.visibleCols.attacking = document.getElementById('colAttacking').checked;
+                this.visibleCols.defensive = document.getElementById('colDefensive').checked;
+                this.visibleCols.contract = document.getElementById('colContract').checked;
+                this.inflation = parseFloat(document.getElementById('inflationInput').value) || 1;
+                this.refreshView();
+            },
+            resetFilters() { 
+                document.getElementById('searchInput').value = ''; document.getElementById('posFilter').value = ''; document.getElementById('ageFilter').value = ''; document.getElementById('transferFilter').value = '';
+                document.getElementById('valueMin').value = ''; document.getElementById('valueMax').value = '';
+                ['colPhysical','colMental','colAttacking','colDefensive','colContract'].forEach(id=>document.getElementById(id).checked=false);
+                this.applyFilters();
+            },
+            refreshView() {
+                const file = this.data.find(f => f.id === this.activeFileId); 
+                if(!file) return;
+                if(this.activeSection === 'Dashboard') { this.generateDashboard(file, document.getElementById('dashPosSelect').value); }
+                else { this.renderTable(file.sections['Players'], true); }
+            },
+            switchTab(tab) {
+                this.activeSection = tab;
+                document.getElementById('tabDashboard').className = tab==='Dashboard' ? "px-4 py-1.5 rounded-md text-xs font-bold text-white bg-gray-700 shadow-sm transition-all" : "px-4 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-white transition-all";
+                document.getElementById('tabPlayers').className = tab==='Players' ? "px-4 py-1.5 rounded-md text-xs font-bold text-white bg-gray-700 shadow-sm transition-all" : "px-4 py-1.5 rounded-md text-xs font-medium text-gray-400 hover:text-white transition-all";
+                
+                if(tab === 'Dashboard') {
+                    safeShow('dashboardView'); safeHide('tableContainer');
+                    safeHide('filterSidebar'); safeShow('activeFileDisplay');
+                } else {
+                    safeHide('dashboardView'); safeShow('tableContainer');
+                    safeShow('filterSidebar'); safeHide('activeFileDisplay');
+                }
+                this.refreshView();
+            }
+        };
+
+        const App = {
+            app: null, auth: null, db: null, user: null, appId: 'custom-app',
+            async init() {
+                const userConfig = { apiKey: "AIzaSyBQEBf7dyH678QquJ832lVPWS5sC2yBykI", authDomain: "cm-scout-online.firebaseapp.com", projectId: "cm-scout-online", storageBucket: "cm-scout-online.firebasestorage.app", messagingSenderId: "812886389496", appId: "1:812886389496:web:b7b88e19157243007bc10d" };
+                const storedConfig = localStorage.getItem('cm_firebase_config');
+                try { this.initializeApp(storedConfig ? JSON.parse(storedConfig) : userConfig); } catch (e) { this.initializeApp(userConfig); }
+                
+                document.getElementById('tabDashboard').onclick = () => Analyzer.switchTab('Dashboard');
+                document.getElementById('tabPlayers').onclick = () => Analyzer.switchTab('Players');
+                
+                const changeInputs = ['posFilter', 'ageFilter', 'transferFilter', 'colPhysical', 'colMental', 'colAttacking', 'colDefensive', 'colContract'];
+                changeInputs.forEach(id => { const el = document.getElementById(id); if(el) el.addEventListener('change', () => Analyzer.applyFilters()); });
+
+                const textInputs = ['searchInput', 'valueMin', 'valueMax', 'inflationInput'];
+                let debounceTimer;
+                textInputs.forEach(id => {
+                    const el = document.getElementById(id);
+                    if(el) {
+                        el.addEventListener('input', () => {
+                            clearTimeout(debounceTimer);
+                            debounceTimer = setTimeout(() => Analyzer.applyFilters(), 300);
+                        });
+                    }
+                });
+
+                document.getElementById('resetFiltersBtn').onclick = () => Analyzer.resetFilters();
+                document.getElementById('dashPosSelect').onchange = () => Analyzer.refreshView();
+                document.getElementById('closePlayerModalBtn').onclick = () => Analyzer.closePlayerModal();
+                document.getElementById('playerModal').onclick = (e) => { if(e.target === document.getElementById('playerModal')) Analyzer.closePlayerModal(); };
+                
+                document.getElementById('configBtn').onclick = () => safeShow('configModal');
+                document.getElementById('closeConfigBtn').onclick = () => safeHide('configModal');
+                document.getElementById('saveConfigBtn').onclick = () => { localStorage.setItem('cm_firebase_config', JSON.stringify(JSON.parse(document.getElementById('customConfigInput').value))); location.reload(); };
+            },
+            initializeApp(config) {
+                this.app = initializeApp(config, 'APP_' + Date.now()); 
+                this.auth = getAuth(this.app); this.db = getFirestore(this.app);
+                if(config.appId) this.appId = config.appId;
+                signInAnonymously(this.auth).catch(console.error);
+                onAuthStateChanged(this.auth, (user) => { this.user = user; if(user) { this.syncData(); safeText('statusText', "Verbonden"); document.getElementById('statusDot')?.classList.replace('bg-red-500','bg-green-500'); document.getElementById('statusDot')?.classList.remove('animate-pulse'); } });
+            },
+            syncData() {
+                onSnapshot(collection(this.db, 'artifacts', this.appId, 'public', 'data', 'cm_saves'), (s) => {
+                    const files = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (b.createdAt?.seconds||0) - (a.createdAt?.seconds||0));
+                    Analyzer.data = files; Analyzer.renderSidebar();
+                    if (files.length > 0 && !Analyzer.activeFileId) Analyzer.selectFile(files[0].id);
+                });
+            }
+        };
+
+        window.Analyzer = Analyzer;
+        window.App = App;
+        App.init();
+    </script>
+</body>
+</html>
